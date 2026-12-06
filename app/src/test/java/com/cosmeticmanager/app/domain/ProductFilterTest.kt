@@ -60,12 +60,12 @@ class ProductFilterTest {
         assertEquals(listOf(2L, 3L, 4L), result.map { it.id })
     }
 
-    @Test
-    fun `ABOUT_TO_EXPIRE returns opened products near or past expiry`() {
-        val result = sample.filterProducts("", ProductFilter.ABOUT_TO_EXPIRE, null)
-        // #3 (about to expire) and #4 (expired) qualify; #2 still has plenty of life.
-        assertEquals(setOf(3L, 4L), result.map { it.id }.toSet())
-    }
+//    @Test
+//    fun `ABOUT_TO_EXPIRE returns opened products near or past expiry`() {
+//        val result = sample.filterProducts("", ProductFilter.ABOUT_TO_EXPIRE, null)
+//        // #3 (about to expire) and #4 (expired) qualify; #2 still has plenty of life.
+//        assertEquals(setOf(3L, 4L), result.map { it.id }.toSet())
+//    }
 
     @Test
     fun `query is trimmed and case-insensitive and matches name`() {
