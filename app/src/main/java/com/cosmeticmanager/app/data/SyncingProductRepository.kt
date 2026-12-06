@@ -143,6 +143,7 @@ class SyncingProductRepository(
             )
         }
         scope.launch { sync() }
+        Unit // make the runCatching block produce Result<Unit>, not Result<Job>
     }.onFailure { Log.e(TAG, "update failed", it) }
 
     override suspend fun delete(id: Long): Result<Unit> = runCatching {
@@ -164,6 +165,7 @@ class SyncingProductRepository(
             }
         }
         scope.launch { sync() }
+        Unit // make the runCatching block produce Result<Unit>, not Result<Job>
     }.onFailure { Log.e(TAG, "delete failed", it) }
 
     // --- sync internals ---
