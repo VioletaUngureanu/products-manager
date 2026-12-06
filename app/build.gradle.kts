@@ -12,7 +12,8 @@ android {
 
     defaultConfig {
         applicationId = "com.cosmeticmanager.app"
-        minSdk = 24
+        // java.time (LocalDate) requires API 26, which the app uses throughout, so minSdk is 26.
+        minSdk = 26
         targetSdk = 35
         versionCode = 1
         versionName = "1.0"
