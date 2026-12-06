@@ -55,4 +55,18 @@ interface ProductDao {
     /** Count of rows, used to decide whether the first-launch seed is needed. */
     @Query("SELECT COUNT(*) FROM products")
     suspend fun count(): Int
+
+    // --- server-sync helpers ---
+
+    /** Find the local row that carries a given server id (used when applying server/WS changes). */
+    @Query("SELECT * FROM products WHERE serverId = :serverId LIMIT 1")
+    suspend fun getByServerId(serverId: Long): ProductEntity?
+
+    /** Rows with a local change the server has not confirmed yet — protected from being overwritten. */
+    @Query("SELECT * FROM products WHERE isSynced = 0")
+    suspend fun getUnsynced(): List<ProductEntity>
+
+    /** Replace one row in place (same local id). Used to stamp serverId/updatedAt after a sync. */
+    @Query("DELETE FROM products WHERE serverId = :serverId")
+    suspend fun deleteByServerId(serverId: Long)
 }

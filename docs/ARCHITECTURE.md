@@ -471,3 +471,80 @@ DELETE  List/Detail  →  confirmation AlertDialog  →  viewModel.onDeleteProdu
 `allowBackup=true` as a data-leak vector (`adb backup` can pull app data on older Android without
 root). No secrets are stored in code, and nothing sensitive is logged — only non-sensitive error
 messages via `Log.e`.
+
+
+---
+
+# Server Integration Milestone (REST + WebSocket, offline-first)
+
+This milestone adds a **local REST server** and makes the Android client **offline-first**, per the
+Server Integration assignment and lecture **L07 (Offline-First)**. No cloud services are used.
+
+## The server (`server/`)
+
+Node + Express with a `ws` WebSocket, storing products in a JSON file (survives restarts, not cloud).
+
+- REST: `GET/POST /products`, `PATCH/DELETE /products/:id`, plus `GET /health`.
+- The **server owns `id` and `updatedAt`**; the client never sends an id on create.
+- Honors an **`Idempotency-Key`** header so a replayed offline write is applied once.
+- **Last-Write-Wins:** `PATCH` with an older `baseUpdatedAt` gets `409` + the current copy.
+- **WebSocket** broadcasts `created`/`updated`/`deleted` to all clients.
+- Friendly error envelope `{ error: { code, message } }`; every operation is logged with a timestamp.
+
+Run it: `cd server && npm install && npm start`. The emulator reaches it at `http://10.0.2.2:3000`.
+
+## The client — offline-first data flow
+
+The **local Room DB stays the single source of truth the UI reads**, so the list and all CRUD work
+offline. `SyncingProductRepository` coordinates three things:
+
+```
+UI  ──reads──>  Room Flow (products)        [always works, online or offline]
+
+WRITE (create/update/delete):
+  1. write the local row (DB-first)  +  append an outbox op   — in ONE transaction
+  2. trigger sync()
+
+sync() (on app start, after each write, and on network reconnect):
+  - replay outbox oldest-first; each op sends its Idempotency-Key
+  - CREATE -> POST, store server id on the SAME local row (reused, not recreated)
+  - UPDATE -> PATCH (same server id); 409 => server wins, refresh
+  - DELETE -> DELETE by id
+  - stop on first failure (offline), keep order, retry on reconnect
+
+WebSocket:
+  - server broadcasts a change -> repository upserts/deletes the local row
+  - rows with a pending local edit are protected (never overwritten)
+```
+
+Key fields added to `ProductEntity`: `serverId` (null until the server assigns one — the server owns
+it), `serverUpdatedAt` (for LWW), and the reused `isSynced` flag (false = a local change not yet
+confirmed). A new `OutboxEntity` table holds ordered pending operations with idempotency keys.
+
+## Rubric mapping (Server Integration)
+
+| Criterion | Where |
+|---|---|
+| **Read** — retrieved once + reused; separate repository; **WebSocket** for server changes; offline list | `SyncingProductRepository.products` (Room Flow); `ProductWebSocket.events()`; `refreshFromServer()` once at start |
+| **Create** — only new element sent; **id managed by server**; user never sees it | `replay()` CREATE → `POST`; server assigns id, stored on the same local row |
+| **Update** — server element reused, same id (no delete+recreate) | `replay()` UPDATE → `PATCH /:id`; `@Update` in place |
+| **Delete** — only the id sent; identified; errors logged + shown | `replay()` DELETE → `DELETE /:id`; `Log` + Snackbar |
+| **Separate thread/coroutine (4%)** | all API calls are `suspend`; sync runs in `appScope` coroutines |
+| **Error/validation (4%)** | friendly Snackbar messages in the UI; server returns a clean error envelope |
+| **Client debug logs (4%)** | `Log.d(TAG, ...)` on every repository operation + WebSocket event |
+| **Server logs (4%)** | timestamped `log.info`/`log.error` on every route and broadcast |
+
+## Offline-first guarantees (L07)
+
+- **Reads come from the DB**, writes go **DB-first then network** — the three laws of offline-first.
+- **Outbox + Idempotency-Key**: an edit made offline reaches the server once, in order, surviving an
+  app restart (the outbox is a DB table, not in memory).
+- **Upsert, never delete-then-insert**, and server refreshes **skip rows with a pending local edit**,
+  so an unsynced change is never clobbered.
+- **No destructive migration**: the DB moved v1→v2 with an additive `Migration`.
+
+## Security notes (L08, looking ahead)
+
+- Cleartext HTTP is allowed **only** for the dev host (`10.0.2.2`/`localhost`) via
+  `network_security_config.xml`; every other host stays HTTPS-only.
+- `allowBackup=false`; no secrets in code; logs carry only non-sensitive diagnostics.

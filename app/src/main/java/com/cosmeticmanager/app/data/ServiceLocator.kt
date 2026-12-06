@@ -2,41 +2,43 @@ package com.cosmeticmanager.app.data
 
 import android.content.Context
 import com.cosmeticmanager.app.data.local.CosmeticDatabase
+import com.cosmeticmanager.app.data.remote.NetworkMonitor
+import com.cosmeticmanager.app.data.remote.RemoteModule
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 
 /**
- * A tiny manual dependency container.
+ * A tiny manual dependency container (Hilt comes later in the course).
  *
- * The lectures use Hilt for DI, but that's introduced later in the course; for this milestone a
- * single shared repository instance is all we need. [initialize] is called once from the
- * [com.cosmeticmanager.app.CosmeticApplication] so the repository can be built with the app
- * [Context] (needed to open the Room database).
- *
- * Exposing one shared repository guarantees list/create/edit/detail all observe the SAME source of
- * truth — the local database.
+ * Builds one shared [SyncingProductRepository] from the Room database, the Retrofit API, the
+ * WebSocket client and a network monitor, so every screen observes the SAME offline-first source
+ * of truth. [initialize] is called once from [com.cosmeticmanager.app.CosmeticApplication].
  */
 object ServiceLocator {
 
-    // Application-scoped: lives as long as the process. Used by Room to share the products Flow
-    // and to run the one-off first-launch seed. SupervisorJob so one failed child never cancels it.
+    // Application-scoped: lives as long as the process. Used to share the products Flow, run the
+    // outbox sync, and keep the WebSocket subscription alive.
     private val appScope = CoroutineScope(SupervisorJob())
 
     @Volatile
     private var repository: ProductRepository? = null
 
-    /** Build the repository once, from the Application's onCreate. Safe to call more than once. */
     fun initialize(context: Context) {
         if (repository != null) return
         synchronized(this) {
             if (repository == null) {
-                val database = CosmeticDatabase.build(context.applicationContext, appScope)
-                repository = RoomProductRepository(database.productDao(), appScope)
+                val database = CosmeticDatabase.build(context.applicationContext)
+                repository = SyncingProductRepository(
+                    db = database,
+                    api = RemoteModule.api,
+                    webSocket = RemoteModule.webSocket,
+                    networkMonitor = NetworkMonitor(context.applicationContext),
+                    scope = appScope,
+                )
             }
         }
     }
 
-    /** The shared repository. [initialize] must have been called first (it is, from the App). */
     val productRepository: ProductRepository
         get() = repository
             ?: error("ServiceLocator.initialize(context) must be called before use")

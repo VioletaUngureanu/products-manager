@@ -18,10 +18,15 @@ import java.time.LocalDate
  */
 @Entity(tableName = "products")
 data class ProductEntity(
-    // autoGenerate = true: the database assigns the id. We insert with id = 0 and SQLite fills in
-    // the real primary key. This is the rubric's "id is managed by the DB" requirement.
+    // autoGenerate = true: the database assigns the LOCAL primary key. This is the row's identity
+    // inside the device DB and never leaves it. The SERVER id lives in [serverId] below.
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0L,
+
+    // The id the SERVER assigned to this product, or null if it was created offline and has not
+    // yet been pushed (the server owns this id; the user never sees it). Once sync assigns it, the
+    // local row keeps the same local id and simply gains its serverId — the row is reused.
+    val serverId: Long? = null,
 
     val name: String,
     val description: String,
@@ -32,8 +37,10 @@ data class ProductEntity(
     val ingredients: String,
 
     val lastModified: LocalDate,
-    // Marks a row whose change the server has not confirmed yet. Unused in this local-only
-    // milestone, but persisted now so the next assignment (server sync) needs no schema change
-    // (L07: "add a pendingSync column now, it makes Assignment 5 easier").
+    // The server's updatedAt for this product (epoch millis), used for Last-Write-Wins. 0 until the
+    // server has ever confirmed the row.
+    val serverUpdatedAt: Long = 0L,
+    // False while this row has a local change the server has not confirmed yet (L07 pendingSync).
+    // The UI shows a "waiting to sync" marker for these rows.
     val isSynced: Boolean,
 )

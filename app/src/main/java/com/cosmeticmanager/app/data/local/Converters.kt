@@ -28,4 +28,10 @@ class Converters {
 
     @TypeConverter
     fun nameToCategory(name: String): Category = Category.valueOf(name)
+
+    @TypeConverter
+    fun outboxTypeToName(type: OutboxType): String = type.name
+
+    @TypeConverter
+    fun nameToOutboxType(name: String): OutboxType = OutboxType.valueOf(name)
 }

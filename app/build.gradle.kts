@@ -4,6 +4,8 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     // KSP runs Room's annotation processor at build time to generate the DAO/database code.
     alias(libs.plugins.ksp)
+    // Generates JSON (de)serializers at build time for @Serializable classes (the network DTOs).
+    alias(libs.plugins.kotlin.serialization)
 }
 
 android {
@@ -69,6 +71,13 @@ dependencies {
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
+
+    // Server sync: Retrofit + OkHttp (REST + WebSocket) and kotlinx.serialization (JSON).
+    implementation(libs.retrofit)
+    implementation(libs.okhttp)
+    implementation(libs.okhttp.logging)
+    implementation(libs.retrofit.kotlinx.serialization)
+    implementation(libs.kotlinx.serialization.json)
 
     testImplementation(kotlin("test"))
 
